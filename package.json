@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "esbuild client/login.js client/panel.js client/curso.js --bundle --format=esm --outdir=dist",
+    "build": "esbuild client/login.js client/panel.js client/curso.js client/crear-curso.js --bundle --format=esm --outdir=dist",
     "test": "node --test"
   },
   "dependencies": {

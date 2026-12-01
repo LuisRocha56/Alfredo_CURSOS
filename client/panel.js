@@ -1,4 +1,3 @@
-import { upload } from '@vercel/blob/client';
 import { api, logout } from './common.js';
 
 const element = id => document.getElementById(id);
@@ -434,68 +433,6 @@ element('analytics-export').addEventListener('click', () => {
     link.download = `avance_${analyticsData.course.title.toLowerCase().replace(/[^a-z0-9]+/g, '_')}.csv`;
     link.click();
     URL.revokeObjectURL(url);
-});
-
-element('course-form').addEventListener('submit', async event => {
-    event.preventDefault();
-    const files = Array.from(element('course-files').files);
-    const message = element('course-message');
-    const title = element('course-title').value.trim();
-    if (!title) {
-        message.textContent = 'Ingresa un título para el curso.';
-        return;
-    }
-    if (!files.length || files.length > 30 || files.some(file =>
-        (!file.type.startsWith('image/') && !file.type.startsWith('video/') && file.type !== 'application/pdf') ||
-        file.size > 500 * 1024 * 1024 || file.name.length > 255)) {
-        message.textContent = 'Selecciona hasta 30 archivos PDF, imágenes o videos de máximo 500 MB cada uno.';
-        return;
-    }
-    const button = event.currentTarget.querySelector('button');
-    button.disabled = true;
-    const keys = [];
-    let creationStarted = false;
-    let courseSaved = false;
-    try {
-        const modules = [];
-        for (const [index, file] of files.entries()) {
-            message.textContent = `Subiendo archivo ${index + 1} de ${files.length}...`;
-            const key = `uploads/${currentUser.user_id}/${crypto.randomUUID()}`;
-            keys.push(key);
-            const blob = await upload(key, file, {
-                access: 'private',
-                contentType: file.type,
-                multipart: file.size > 10 * 1024 * 1024,
-                handleUploadUrl: '/api/upload'
-            });
-            modules.push({ key: blob.pathname, title: file.name, type: file.type });
-        }
-        creationStarted = true;
-        await api('create', { body: {
-            title,
-            description: element('course-description').value.trim(),
-            modules
-        } });
-        courseSaved = true;
-        event.target.reset();
-        message.textContent = 'Curso guardado.';
-        await renderCourses();
-    } catch (error) {
-        message.textContent = courseSaved
-            ? `Curso guardado, pero no se pudo actualizar la lista: ${error.message}`
-            : `No se pudo confirmar el curso: ${error.message}`;
-        if (creationStarted && !courseSaved) {
-            message.textContent += ' Comprueba si el curso se guardó antes de reintentar; pueden quedar archivos sin usar.';
-        } else if (!creationStarted && keys.length) {
-            try {
-                await api('cleanup', { body: { keys } });
-            } catch (cleanupError) {
-                message.textContent += ` No se pudieron limpiar los archivos temporales: ${cleanupError.message}`;
-            }
-        }
-    } finally {
-        button.disabled = false;
-    }
 });
 
 element('logout').addEventListener('click', async () => {

@@ -32,7 +32,7 @@ El proyecto utiliza páginas HTML, JavaScript y servicios de Vercel y Neon. No e
 
 ### Cursos y contenido
 
-- Master y administrador pueden crear cursos; cada archivo seleccionado constituye un módulo, en el orden de selección.
+- Master y administrador pueden crear cursos desde una vista independiente, indicando la cantidad de módulos, el título y el archivo de cada uno, en orden.
 - Se aceptan PDF, imágenes y videos: hasta 30 archivos por curso y 500 MB por archivo. El tamaño permitido por la aplicación no garantiza que el plan contratado tenga cuota suficiente.
 - La lista muestra módulos completados y porcentaje. El visor permite seleccionar módulos, volver al anterior y marcar el actual como completado.
 - El esquema admite módulos de texto, pero el formulario actual de creación recibe archivos; no ofrece un editor de texto.
@@ -50,7 +50,8 @@ El proyecto utiliza páginas HTML, JavaScript y servicios de Vercel y Neon. No e
 | Ruta | Responsabilidad |
 | --- | --- |
 | `login.html`, `client/login.js` | Registro, verificación por código, inicio de sesión y reenvío del código. |
-| `index.html`, `client/panel.js` | Panel de cursos, creación de cursos y administración de usuarios para master. |
+| `index.html`, `client/panel.js` | Panel de cursos, acceso a creación y administración de usuarios para master. |
+| `crear-curso.html`, `client/crear-curso.js` | Formulario de creación de cursos, títulos de módulos y carga de archivos. |
 | `curso.html`, `client/curso.js` | Visor de módulos y avance individual. |
 | `client/common.js` | Cliente de Neon Auth, llamadas a la API de Academy y cierre de sesión. |
 | `api/auth/[...path].js` | Proxy de Neon Auth con rutas permitidas y comprobación de origen en solicitudes POST. |

@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Crear curso - Academy OS</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: { extend: { colors: { darkbg: '#121214', cardbg: '#1c1c21', bordercolor: '#2e2e36', accent: '#00F0FF' } } }
+        };
+    </script>
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        h1, h2, h3, .font-tech { font-family: 'Space Grotesk', sans-serif; }
+    </style>
+</head>
+<body class="bg-darkbg text-gray-100 min-h-screen selection:bg-accent selection:text-black">
+    <header class="border-b border-bordercolor bg-cardbg px-4 sm:px-6 py-4">
+        <div class="max-w-4xl mx-auto flex flex-wrap gap-3 items-center justify-between">
+            <a href="index.html" class="font-tech font-bold tracking-wider">ACADEMY_OS</a>
+            <a href="index.html" class="text-xs text-gray-300 hover:text-accent">← Volver al panel</a>
+        </div>
+    </header>
+    <main class="max-w-4xl mx-auto px-4 sm:px-6 py-8 space-y-6">
+        <div>
+            <p class="text-xs font-mono uppercase tracking-widest text-accent">Administración de contenido</p>
+            <h1 class="font-tech text-2xl sm:text-3xl font-bold mt-2">Crear curso</h1>
+            <p class="text-sm text-gray-400 mt-2">Define el curso y organiza sus módulos en el orden en que se mostrarán.</p>
+        </div>
+
+        <p id="access-message" role="status" class="text-sm text-gray-300">Comprobando permisos...</p>
+
+        <form id="course-form" class="hidden space-y-6">
+            <fieldset id="course-fields" class="space-y-6">
+                <section class="border border-bordercolor bg-cardbg rounded-lg p-5 sm:p-6 space-y-4">
+                    <h2 class="font-tech text-lg font-bold">Datos del curso</h2>
+                    <div>
+                        <label for="course-title" class="block text-xs font-mono text-gray-400 mb-1.5">Título del curso</label>
+                        <input id="course-title" required maxlength="120" class="w-full bg-darkbg border border-bordercolor rounded px-3 py-2 text-sm focus:outline-none focus:border-accent" placeholder="Nombre del curso">
+                    </div>
+                    <div>
+                        <label for="course-description" class="block text-xs font-mono text-gray-400 mb-1.5">Descripción <span class="text-gray-500">(opcional)</span></label>
+                        <input id="course-description" maxlength="240" class="w-full bg-darkbg border border-bordercolor rounded px-3 py-2 text-sm focus:outline-none focus:border-accent" placeholder="Descripción breve">
+                    </div>
+                    <div>
+                        <label for="module-count" class="block text-xs font-mono text-gray-400 mb-1.5">Cantidad de módulos</label>
+                        <input id="module-count" type="number" min="1" max="30" step="1" value="1" required aria-describedby="module-help" class="w-28 bg-darkbg border border-bordercolor rounded px-3 py-2 text-sm focus:outline-none focus:border-accent">
+                        <p id="module-help" class="text-xs text-gray-400 mt-2">De 1 a 30 módulos. Cada módulo contiene un archivo PDF, imagen o video de hasta 500 MB.</p>
+                    </div>
+                </section>
+
+                <section aria-labelledby="modules-heading" class="space-y-4">
+                    <div>
+                        <h2 id="modules-heading" class="font-tech text-lg font-bold">Contenido del curso</h2>
+                        <p class="text-sm text-gray-400 mt-1">Escribe un título y selecciona un archivo para cada módulo.</p>
+                    </div>
+                    <div id="module-list" class="space-y-3"></div>
+                </section>
+            </fieldset>
+            <p id="course-message" role="status" aria-live="polite" class="text-sm text-accent"></p>
+            <div class="flex flex-wrap items-center gap-4">
+                <button id="save-course" type="submit" class="px-5 py-3 bg-accent hover:bg-cyan-400 text-black font-semibold text-xs uppercase rounded disabled:opacity-50">Guardar curso</button>
+                <a id="cancel-course" href="index.html" class="text-xs text-gray-300 hover:text-accent">Cancelar</a>
+            </div>
+        </form>
+
+        <section id="course-success" class="hidden border border-bordercolor bg-cardbg rounded-lg p-6 space-y-3" aria-labelledby="success-title">
+            <h2 id="success-title" class="font-tech text-xl font-bold">Curso guardado</h2>
+            <p class="text-sm text-gray-400">El curso y sus módulos ya están disponibles.</p>
+            <div class="flex flex-wrap gap-4 text-sm">
+                <a id="view-course" href="index.html" class="text-accent hover:underline">Ver curso →</a>
+                <a href="crear-curso.html" class="text-gray-300 hover:text-accent">Crear otro curso</a>
+                <a href="index.html" class="text-gray-300 hover:text-accent">Volver al panel</a>
+            </div>
+        </section>
+    </main>
+    <script type="module" src="dist/crear-curso.js"></script>
+</body>
+</html>

@@ -155,18 +155,9 @@
         <section id="admin-panel" class="hidden border border-bordercolor bg-cardbg p-6 rounded-lg space-y-4">
             <div>
                 <h2 class="font-tech text-xl font-bold">Crear curso</h2>
-                <p class="text-sm text-gray-400 mt-1">Cada archivo será un módulo, en el orden seleccionado. Admite hasta 30 archivos PDF, imágenes o videos de hasta 500 MB cada uno.</p>
+                <p class="text-sm text-gray-400 mt-1">Organiza el contenido, los títulos y los archivos de cada módulo.</p>
             </div>
-            <form id="course-form" class="space-y-3">
-                <label for="course-title" class="block text-xs font-mono text-gray-400">Título del curso</label>
-                <input id="course-title" required maxlength="120" class="w-full bg-darkbg border border-bordercolor rounded px-3 py-2 text-sm" placeholder="Nombre del curso">
-                <label for="course-description" class="block text-xs font-mono text-gray-400">Descripción</label>
-                <input id="course-description" maxlength="240" class="w-full bg-darkbg border border-bordercolor rounded px-3 py-2 text-sm" placeholder="Descripción breve">
-                <label for="course-files" class="block text-xs font-mono text-gray-400">Archivos de los módulos</label>
-                <input id="course-files" type="file" accept="application/pdf,image/*,video/*" multiple required class="block w-full text-sm text-gray-300">
-                <p id="course-message" role="status" class="text-xs text-accent"></p>
-                <button class="px-4 py-2 bg-accent hover:bg-cyan-400 text-black font-semibold text-xs uppercase rounded">Guardar curso</button>
-            </form>
+            <a href="crear-curso.html" class="inline-block px-4 py-2 bg-accent hover:bg-cyan-400 text-black font-semibold text-xs uppercase rounded">Crear curso →</a>
         </section>
         <section id="users-panel" class="hidden border border-bordercolor bg-cardbg p-6 rounded-lg space-y-4">
             <div>
