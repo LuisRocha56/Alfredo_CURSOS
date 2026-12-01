@@ -102,6 +102,25 @@ test('rejects cross-origin requests, unverified users and expired access', async
     assert.equal((await academy.fetch(request('role', {}))).status, 401);
     verified = true;
     expired = true;
+    role = 'empleado';
     assert.equal((await academy.fetch(request('role', {}))).status, 403);
     expired = false;
+});
+
+test('only employee access expires', async () => {
+    expired = true;
+    for (const [userRole, status] of [['empleado', 403], ['administrador', 200], ['master', 200]]) {
+        role = userRole;
+        const response = await academy.fetch(new Request('https://academy.example.test/api/academy?action=me'));
+        assert.equal(response.status, status, userRole);
+    }
+    expired = false;
+});
+
+test('expiration may only be changed for employees', async () => {
+    role = 'master';
+    targetRole = 'administrador';
+    assert.equal((await academy.fetch(request('expiration', { userId: otherId, date: '2030-01-01' }))).status, 400);
+    targetRole = 'empleado';
+    assert.equal((await academy.fetch(request('expiration', { userId: otherId, date: '2030-01-01' }))).status, 200);
 });

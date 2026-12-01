@@ -91,6 +91,7 @@ async function renderUsers() {
                 try {
                     await api('role', { body: { userId: user.id, role: select.value } });
                     user.role = select.value;
+                    expirationForm.classList.toggle('hidden', user.role !== 'empleado');
                     status.textContent = 'Rol actualizado.';
                 } catch (error) {
                     select.value = user.role;
@@ -152,6 +153,7 @@ async function renderUsers() {
 
             const expirationForm = document.createElement('form');
             expirationForm.className = 'flex flex-wrap items-center gap-2';
+            expirationForm.classList.toggle('hidden', user.role !== 'empleado');
             const expirationLabel = text('label', 'Vigencia hasta (UTC)', 'text-xs text-gray-400');
             const expiration = document.createElement('input');
             expiration.type = 'date';
@@ -291,9 +293,15 @@ async function start() {
         element('welcome-title').textContent = `Hola, ${currentUser.name}`;
         element('role-badge').textContent = `${currentUser.role === 'master' ? 'Master' : currentUser.role === 'administrador' ? 'Administrador' : 'Empleado'}${currentUser.area ? ` · ${currentUser.area}` : ''}`;
         element('user-avatar').textContent = currentUser.name.trim().split(/\s+/).map(part => part[0]).join('').substring(0, 2).toUpperCase();
-        const days = Math.ceil((new Date(currentUser.expires_at) - Date.now()) / 86400000);
-        element('expiration-text').textContent = `${days} días restantes`;
-        element('license-days').textContent = days;
+        if (currentUser.role === 'empleado') {
+            const days = Math.ceil((new Date(currentUser.expires_at) - Date.now()) / 86400000);
+            element('expiration-text').textContent = `${days} días restantes`;
+            element('license-days').textContent = days;
+        } else {
+            element('expiration-text').textContent = 'Acceso sin vencimiento';
+            element('license-days').textContent = 'Sin límite';
+            element('license-label').textContent = 'Vigencia de acceso';
+        }
         if (['master', 'administrador'].includes(currentUser.role)) element('admin-panel').classList.remove('hidden');
         await renderCourses();
         if (currentUser.role === 'master') {

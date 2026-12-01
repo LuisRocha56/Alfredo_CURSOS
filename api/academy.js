@@ -28,6 +28,7 @@ async function manageableUser(sql, userId, masterId) {
     `;
     if (!rows.length) throw new HttpError(404, 'No se encontró el usuario.');
     if (rows[0].role === 'master') throw new HttpError(403, 'No puedes modificar la cuenta master.');
+    return rows[0];
 }
 
 async function adminAuth(request, path, body) {
@@ -101,7 +102,7 @@ export default {
                 requireRole(user, ['master']);
                 const body = await bodyJson(request);
                 if (!body || typeof body !== 'object' || Array.isArray(body)) throw new HttpError(400, 'Solicitud no válida.');
-                await manageableUser(sql, body.userId, user.user_id);
+                const target = await manageableUser(sql, body.userId, user.user_id);
                 if (action === 'password') {
                     if (typeof body.password !== 'string' || body.password.length < 8 || body.password.length > 128) {
                         throw new HttpError(400, 'La contraseña debe tener entre 8 y 128 caracteres.');
@@ -117,6 +118,7 @@ export default {
                     if (typeof body.suspended !== 'boolean') throw new HttpError(400, 'Estado no válido.');
                     await adminAuth(request, body.suspended ? 'ban-user' : 'unban-user', { userId: body.userId });
                 } else {
+                    if (target.role !== 'empleado') throw new HttpError(400, 'La vigencia solo se aplica a empleados.');
                     const date = body.date;
                     const end = typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date)
                         ? new Date(`${date}T23:59:59.999Z`) : new Date(NaN);
@@ -128,7 +130,7 @@ export default {
                         INSERT INTO public.academy_profiles (user_id, created_at, expires_at)
                         SELECT id, "createdAt", ${expiresAt}::timestamptz FROM neon_auth."user" WHERE id = ${body.userId}
                         ON CONFLICT (user_id) DO UPDATE SET expires_at = EXCLUDED.expires_at
-                        WHERE academy_profiles.role <> 'master'
+                        WHERE academy_profiles.role = 'empleado'
                         RETURNING user_id
                     `;
                     if (!rows.length) throw new HttpError(404, 'No se pudo actualizar la vigencia del usuario.');

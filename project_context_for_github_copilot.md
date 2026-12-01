@@ -12,7 +12,7 @@ Academy OS es una aplicación web web-based (independiente de dominios corporati
   - Tipografías: `Space Grotesk` para títulos/elementos técnicos y `Inter` para cuerpo.
 - **Autenticación y Ciclo de Vida:**
   - Registro inicial por empleado (Nombre, Correo, Área, Contraseña).
-  - Duración de acceso: **1 año exacto** calculado dinámicamente (`expires_at = created_at + 365 días`).
+  - Los empleados tienen inicialmente **365 días de acceso** (`expires_at = created_at + 365 días`); el master puede modificar su vigencia. Master y administradores no caducan. Al volver a empleado se usa la fecha de vencimiento guardada, sin reiniciarla.
   - Neon Auth maneja las cuentas y cookies; PostgreSQL guarda perfiles, cursos y progreso. Las API comprueban la sesión y los roles en el servidor.
 - **Estructura de Vistas Actuales:**
   - `login.html`: registro, verificación por código e inicio de sesión.
