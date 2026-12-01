@@ -13,19 +13,25 @@ Academy OS es una aplicación web web-based (independiente de dominios corporati
 - **Autenticación y Ciclo de Vida:**
   - Registro inicial por empleado (Nombre, Correo, Área, Contraseña).
   - Duración de acceso: **1 año exacto** calculado dinámicamente (`expires_at = created_at + 365 días`).
-  - Persistencia de sesión mediante almacenamiento local (`localStorage`) simulando base de datos, con proyección a PostgreSQL en Vercel.
+  - Neon Auth maneja las cuentas y cookies; PostgreSQL guarda perfiles, cursos y progreso. Las API comprueban la sesión y los roles en el servidor.
 - **Estructura de Vistas Actuales:**
-  - `login.html`: Autenticación inteligente (detecta si el usuario ya existe o es nuevo).
-  - `index.html`: Panel de colaborador (muestra datos del usuario, caducidad restante de la licencia y lista de cursos asignados).
-  - `curso.html`: Visor moderno de cursos (reemplazo de interfaces SCORM antiguas, con menú lateral de módulos, visualización de diapositivas/infografías y reproductor de video).
+  - `login.html`: registro, verificación por código e inicio de sesión.
+  - `index.html`: Panel de colaborador con resumen de cursos, días de acceso y tabla de estados y progreso.
+  - `curso.html`: Detalle de curso con tarjetas de módulos, progreso y visor para texto, PDF, imágenes y video.
 
 ## Estándares de Código y Directrices para Copilot
 - Mantener las clases de Tailwind CSS coherentes con la paleta de colores definida.
 - Preservar la limpieza de código, evitando dependencias externas pesadas a menos que sea estrictamente necesario.
 - Priorizar la experiencia fluida, diseño responsivo y rendimiento rápido.
 
-## Prototipo local
-- Inicia en `login.html` y registra una cuenta de prueba: los usuarios nuevos son empleados. El administrador puede crear cursos con módulos PDF, imágenes o videos; el empleado solo puede consultarlos.
-- La asignación de roles por un usuario master mediante un apartado privado y configuración de Vercel queda pendiente de implementar en el servidor.
-- Los datos y archivos se guardan únicamente en el navegador y están sujetos a su límite de almacenamiento. Para presentaciones, usa archivos PDF.
-- Los roles y contraseñas son simulados y no ofrecen seguridad real. No uses datos reales ni publiques este prototipo como plataforma privada sin autenticación y almacenamiento en un servidor.
+## Configuración en Vercel y Neon
+- Ejecutar `database/schema.sql` una sola vez en la rama de Neon usada por el proyecto. Después ejecutar `database/single-master.sql`, que impide que existan dos perfiles master.
+- En las variables de entorno de Vercel configurar `DATABASE_URL`, `NEON_AUTH_BASE_URL`, `NEON_AUTH_COOKIE_SECRET` (secreto aleatorio de al menos 32 caracteres) y `BLOB_READ_WRITE_TOKEN` del Blob privado conectado. Configurar cada entorno que se vaya a probar y volver a desplegar tras los cambios. No compartir los valores.
+- En Neon Auth habilitar registro e inicio de sesión por correo, verificación al registro mediante código y los dominios de Vercel que se usen. El correo compartido de Neon es para pruebas; antes de producción se recomienda configurar SMTP propio.
+- Desplegar el proyecto con el comando `npm run build`, que genera los archivos de `dist/`. La aplicación y las funciones requieren el entorno Vercel; un servidor estático por sí solo no proporciona la API.
+- Registrar y verificar la cuenta que será master. Una vez iniciada la sesión al menos una vez, comprobar su perfil y asignar manualmente el rol en la base de datos usando el ID de esa cuenta verificada. El primer master no se asigna automáticamente. No asignar el rol a ninguna otra cuenta.
+- Los registros nuevos son empleados. Solo el master puede cambiar entre empleado y administrador. Master y administrador pueden crear cursos; todos los usuarios activos pueden verlos. Actualmente no existe edición ni eliminación de cursos desde la interfaz.
+- Cada curso admite hasta 30 archivos PDF, imágenes o videos de 500 MB por archivo. Las cargas se realizan directamente al Blob privado. Las URL de visualización firmadas duran una hora y pueden compartirse durante ese período; si un video deja de cargar después de ese tiempo, vuelve a seleccionar el módulo.
+- Si se interrumpe una carga o no se recibe la confirmación al guardar, pueden quedar archivos sin usar en Blob. Comprobar si el curso existe antes de reintentar y revisar los archivos huérfanos desde Vercel.
+- Los datos del prototipo anterior en `localStorage` no se migran automáticamente.
+- Para comprobar cambios localmente: `npm test` y `npm run build`. Estas pruebas no sustituyen una prueba de registro y carga contra los servicios reales.

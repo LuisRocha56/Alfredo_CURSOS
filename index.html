@@ -24,6 +24,10 @@
     <style>
         body { font-family: 'Inter', sans-serif; }
         h1, h2, h3, .font-tech { font-family: 'Space Grotesk', sans-serif; }
+        progress { appearance: none; border: 0; background: #2e2e36; }
+        progress::-webkit-progress-bar { background: #2e2e36; }
+        progress::-webkit-progress-value { background: #00F0FF; }
+        progress::-moz-progress-bar { background: #00F0FF; }
     </style>
 </head>
 <body class="bg-darkbg text-gray-100 min-h-screen flex flex-col selection:bg-accent selection:text-black">
@@ -41,36 +45,45 @@
             <div id="user-avatar" class="w-9 h-9 rounded bg-bordercolor flex items-center justify-center font-tech font-bold text-sm border border-gray-700">
                 US
             </div>
-            <button onclick="logout()" class="text-xs text-gray-400 hover:text-red-400 font-mono underline">Salir</button>
+            <button id="logout" class="text-xs text-gray-400 hover:text-red-400 font-mono underline">Salir</button>
         </div>
     </header>
 
-    <!-- Main Container -->
-    <main class="max-w-6xl mx-auto px-6 py-10 flex-1 w-full space-y-8">
-        
-        <!-- Welcome Banner -->
-        <div class="border border-bordercolor bg-cardbg p-6 rounded-lg relative overflow-hidden">
-            <div class="absolute right-0 top-0 bottom-0 w-1 bg-accent"></div>
-            <h1 id="welcome-title" class="text-2xl sm:text-3xl font-bold tracking-tight mb-2">Panel de Colaborador</h1>
-            <p class="text-gray-400 text-sm max-w-2xl">
-                Bienvenido al sistema de capacitación interna. Tus rutas de aprendizaje obligatorias se han sincronizado con tu perfil.
-            </p>
-        </div>
-
-        <!-- Section: Courses Grid -->
-        <div class="space-y-4">
-            <div class="flex items-center justify-between">
-                <h2 class="font-tech text-xl font-bold tracking-wide">Cursos Asignados</h2>
-                <span id="role-badge" class="text-xs text-gray-500 border border-bordercolor px-2.5 py-1 rounded font-mono">Rol: Cargando...</span>
+    <main class="max-w-6xl mx-auto px-4 sm:px-6 py-8 flex-1 w-full space-y-8">
+        <section class="border border-bordercolor bg-cardbg rounded-lg overflow-hidden">
+            <div class="p-6 sm:p-8 border-b border-bordercolor">
+                <p class="text-xs font-mono uppercase tracking-widest text-accent mb-3">Tu espacio de aprendizaje</p>
+                <h1 id="welcome-title" class="text-2xl sm:text-3xl font-bold tracking-tight">Panel de capacitación</h1>
+                <p class="text-gray-400 text-sm mt-2">Consulta tus cursos y retoma tu avance desde donde lo dejaste.</p>
+                <p id="role-badge" class="text-xs text-gray-400 mt-4">Cargando perfil...</p>
             </div>
+            <div class="grid grid-cols-2 sm:grid-cols-4 divide-x divide-bordercolor">
+                <div class="p-4 sm:p-5"><p id="total-courses" class="font-tech text-2xl font-bold">—</p><p class="text-xs text-gray-400 mt-1">Cursos disponibles</p></div>
+                <div class="p-4 sm:p-5"><p id="in-progress-courses" class="font-tech text-2xl font-bold">—</p><p class="text-xs text-gray-400 mt-1">En progreso</p></div>
+                <div class="p-4 sm:p-5 border-t sm:border-t-0 border-bordercolor"><p id="completed-courses" class="font-tech text-2xl font-bold">—</p><p class="text-xs text-gray-400 mt-1">Completados</p></div>
+                <div class="p-4 sm:p-5 border-t sm:border-t-0 border-bordercolor"><p id="license-days" class="font-tech text-2xl font-bold">—</p><p class="text-xs text-gray-400 mt-1">Días de acceso</p></div>
+            </div>
+        </section>
 
-            <div id="courses" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
-        </div>
+        <section aria-labelledby="courses-heading" class="space-y-4">
+            <div>
+                <h2 id="courses-heading" class="font-tech text-xl font-bold">Mis capacitaciones</h2>
+                <p class="text-sm text-gray-400 mt-1">Revisa el estado de cada curso y continúa aprendiendo.</p>
+            </div>
+            <div class="border border-bordercolor rounded-lg overflow-x-auto">
+                <table class="w-full text-left text-sm min-w-[640px]">
+                    <thead class="bg-cardbg text-xs text-gray-400">
+                        <tr><th scope="col" class="px-5 py-4 font-medium">Curso</th><th scope="col" class="px-5 py-4 font-medium">Módulos</th><th scope="col" class="px-5 py-4 font-medium">Avance</th><th scope="col" class="px-5 py-4 font-medium">Estado</th><th scope="col" class="px-5 py-4 font-medium">Acción</th></tr>
+                    </thead>
+                    <tbody id="courses" class="divide-y divide-bordercolor"></tbody>
+                </table>
+            </div>
+            <p id="courses-message" role="status" class="text-xs text-gray-400"><span class="sm:hidden">Desliza la tabla para ver más.</span></p>
+        </section>
         <section id="admin-panel" class="hidden border border-bordercolor bg-cardbg p-6 rounded-lg space-y-4">
             <div>
                 <h2 class="font-tech text-xl font-bold">Crear curso</h2>
-                <p class="text-sm text-gray-400 mt-1">Cada archivo será un módulo, en el orden seleccionado. Usa presentaciones en PDF, imágenes o videos pequeños.</p>
-                <p class="text-xs text-amber-300 mt-2">Demostración: los archivos solo se guardan en este navegador y el espacio es limitado.</p>
+                <p class="text-sm text-gray-400 mt-1">Cada archivo será un módulo, en el orden seleccionado. Admite hasta 30 archivos PDF, imágenes o videos de hasta 500 MB cada uno.</p>
             </div>
             <form id="course-form" class="space-y-3">
                 <label for="course-title" class="block text-xs font-mono text-gray-400">Título del curso</label>
@@ -83,98 +96,17 @@
                 <button class="px-4 py-2 bg-accent hover:bg-cyan-400 text-black font-semibold text-xs uppercase rounded">Guardar curso</button>
             </form>
         </section>
+        <section id="users-panel" class="hidden border border-bordercolor bg-cardbg p-6 rounded-lg space-y-4">
+            <div>
+                <h2 class="font-tech text-xl font-bold">Administrar usuarios</h2>
+                <p class="text-sm text-gray-400 mt-1">Asigna el rol de administrador o empleado a cuentas verificadas.</p>
+            </div>
+            <div id="users" class="space-y-3"></div>
+            <p id="users-message" role="status" class="text-sm text-accent"></p>
+        </section>
+        <p id="page-error" role="alert" class="text-sm text-red-300"></p>
     </main>
 
-    <script src="academy.js"></script>
-    <script>
-        const currentUser = Academy.user();
-
-        if (currentUser) {
-            document.getElementById('welcome-title').textContent = `Hola, ${currentUser.nombre}`;
-            document.getElementById('role-badge').textContent = `${currentUser.role === 'administrador' ? 'Administrador' : 'Empleado'} · ${currentUser.area}`;
-            const initials = currentUser.nombre.trim().split(/\s+/).map(n => n[0]).join('').substring(0, 2).toUpperCase();
-            document.getElementById('user-avatar').textContent = initials;
-            const diffDays = Math.ceil((new Date(currentUser.expires_at) - new Date()) / (1000 * 60 * 60 * 24));
-            document.getElementById('expiration-text').textContent = `${diffDays} días restantes`;
-            if (currentUser.role === 'administrador') document.getElementById('admin-panel').classList.remove('hidden');
-            renderCourses();
-        }
-
-        function renderCourses() {
-            const container = document.getElementById('courses');
-            container.replaceChildren();
-            Academy.courses().forEach(course => {
-                const percent = Math.round(Academy.progress(currentUser, course).length / course.modules.length * 100);
-                const card = document.createElement('article');
-                card.className = 'border border-bordercolor bg-cardbg p-5 rounded-lg space-y-4';
-                const meta = document.createElement('p');
-                meta.className = 'text-xs font-mono text-accent';
-                meta.textContent = `${course.modules.length} módulos · ${percent}% completado`;
-                const title = document.createElement('h3');
-                title.className = 'font-tech font-bold text-lg';
-                title.textContent = course.title;
-                const description = document.createElement('p');
-                description.className = 'text-sm text-gray-400';
-                description.textContent = course.description;
-                const bar = document.createElement('progress');
-                bar.max = 100;
-                bar.value = percent;
-                bar.className = 'w-full h-2 accent-cyan-400';
-                bar.setAttribute('aria-label', `Progreso de ${course.title}`);
-                const link = document.createElement('a');
-                link.href = `curso.html?id=${encodeURIComponent(course.id)}`;
-                link.className = 'block text-center py-2 bg-gray-100 hover:bg-accent text-black font-semibold text-xs uppercase rounded';
-                link.textContent = percent ? 'Continuar curso' : 'Iniciar curso';
-                card.append(meta, title, description, bar, link);
-                container.append(card);
-            });
-        }
-
-        document.getElementById('course-form').addEventListener('submit', async event => {
-            event.preventDefault();
-            const activeUser = Academy.user();
-            if (!activeUser || activeUser.role !== 'administrador') {
-                document.getElementById('course-message').textContent = 'No tienes permiso para crear cursos.';
-                return;
-            }
-            const message = document.getElementById('course-message');
-            const files = Array.from(document.getElementById('course-files').files);
-            if (files.some(file => file.type !== 'application/pdf' && !file.type.startsWith('image/') && !file.type.startsWith('video/'))) {
-                message.textContent = 'Solo se admiten archivos PDF, imágenes y videos.';
-                return;
-            }
-            const title = document.getElementById('course-title').value.trim();
-            if (!title) {
-                message.textContent = 'Ingresa un título para el curso.';
-                return;
-            }
-            const button = event.currentTarget.querySelector('button');
-            button.disabled = true;
-            message.textContent = 'Guardando archivos...';
-            try {
-                const modules = await Promise.all(files.map(file => new Promise((resolve, reject) => {
-                    const reader = new FileReader();
-                    reader.onload = () => resolve({ title: file.name, type: file.type, content: reader.result });
-                    reader.onerror = () => reject(new Error('No se pudo leer uno de los archivos.'));
-                    reader.readAsDataURL(file);
-                })));
-                const stored = JSON.parse(localStorage.getItem('academy_courses') || '[]');
-                stored.push({ id: crypto.randomUUID(), title, description: document.getElementById('course-description').value.trim(), modules });
-                localStorage.setItem('academy_courses', JSON.stringify(stored));
-                event.target.reset();
-                message.textContent = 'Curso guardado en este navegador.';
-                renderCourses();
-            } catch (error) {
-                message.textContent = error.name === 'QuotaExceededError' ? 'No hay espacio suficiente en el navegador. Prueba archivos más pequeños.' : `No se pudo guardar el curso: ${error.message}`;
-            } finally {
-                button.disabled = false;
-            }
-        });
-
-        function logout() {
-            localStorage.removeItem('academy_current_user');
-            window.location.href = 'login.html';
-        }
-    </script>
+    <script type="module" src="dist/panel.js"></script>
 </body>
 </html>

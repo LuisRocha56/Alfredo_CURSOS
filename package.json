@@ -1,0 +1,22 @@
+{
+  "name": "academy-os",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild client/login.js client/panel.js client/curso.js --bundle --format=esm --outdir=dist",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@neon/auth": "^0.8.2",
+    "@neondatabase/serverless": "^1.0.0",
+    "@vercel/blob": "^2.3.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0"
+  },
+  "overrides": {
+    "@vercel/cli-config": {
+      "zod": "^4.6.7"
+    }
+  }
+}

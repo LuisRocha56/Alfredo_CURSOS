@@ -41,24 +41,23 @@
         </div>
 
         <!-- Formulario unificado -->
-        <form id="authForm" class="space-y-4" onsubmit="handleAuth(event)">
+        <form id="authForm" class="space-y-4">
             
             <div>
-                <label class="block text-xs font-mono uppercase tracking-wider text-gray-400 mb-1.5">Correo Electrónico</label>
+                <label for="email" class="block text-xs font-mono uppercase tracking-wider text-gray-400 mb-1.5">Correo Electrónico</label>
                 <input type="email" id="email" required placeholder="tu.correo@empresa.com" 
-                    class="w-full bg-darkbg border border-bordercolor rounded px-3 py-2 text-sm text-gray-100 focus:outline-none focus:border-accent font-mono"
-                    onblur="checkUserExistence()">
+                    class="w-full bg-darkbg border border-bordercolor rounded px-3 py-2 text-sm text-gray-100 focus:outline-none focus:border-accent font-mono">
             </div>
 
             <!-- Campos extras que solo aparecen si es un registro nuevo -->
             <div id="registerFields" class="space-y-4 hidden transition-all duration-300">
                 <div>
-                    <label class="block text-xs font-mono uppercase tracking-wider text-gray-400 mb-1.5">Nombre Completo</label>
+                    <label for="nombre" class="block text-xs font-mono uppercase tracking-wider text-gray-400 mb-1.5">Nombre Completo</label>
                     <input type="text" id="nombre" placeholder="ej. Luis Rocha" 
                         class="w-full bg-darkbg border border-bordercolor rounded px-3 py-2 text-sm text-gray-100 focus:outline-none focus:border-accent">
                 </div>
                 <div>
-                    <label class="block text-xs font-mono uppercase tracking-wider text-gray-400 mb-1.5">Área / Departamento</label>
+                    <label for="area" class="block text-xs font-mono uppercase tracking-wider text-gray-400 mb-1.5">Área / Departamento</label>
                     <select id="area" class="w-full bg-darkbg border border-bordercolor rounded px-3 py-2 text-sm text-gray-100 focus:outline-none focus:border-accent">
                         <option value="Ingeniería / Tech">Ingeniería / Tech</option>
                         <option value="Ventas y Comercial">Ventas y Comercial</option>
@@ -68,98 +67,27 @@
                 </div>
             </div>
 
-            <div>
-                <label class="block text-xs font-mono uppercase tracking-wider text-gray-400 mb-1.5">Contraseña</label>
+            <div id="password-field">
+                <label for="password" class="block text-xs font-mono uppercase tracking-wider text-gray-400 mb-1.5">Contraseña</label>
                 <input type="password" id="password" required placeholder="••••••••" 
                     class="w-full bg-darkbg border border-bordercolor rounded px-3 py-2 text-sm text-gray-100 focus:outline-none focus:border-accent font-mono">
             </div>
 
-            <div id="msg" class="text-xs text-accent font-mono min-h-[16px]"></div>
+            <div id="verifyFields" class="hidden">
+                <label for="code" class="block text-xs font-mono uppercase tracking-wider text-gray-400 mb-1.5">Código de verificación</label>
+                <input id="code" inputmode="numeric" autocomplete="one-time-code" class="w-full bg-darkbg border border-bordercolor rounded px-3 py-2 text-sm text-gray-100 focus:outline-none focus:border-accent">
+            </div>
+            <div id="msg" role="status" class="text-xs text-accent font-mono min-h-[16px]"></div>
 
             <button type="submit" id="submitBtn" class="w-full py-2.5 bg-accent hover:bg-cyan-400 text-black font-semibold text-xs tracking-wider uppercase transition-colors rounded font-tech">
-                Verificar Acceso
+                Iniciar sesión
             </button>
+            <button type="button" id="toggle-mode" class="w-full text-xs text-gray-300 hover:text-accent">Crear una cuenta</button>
+            <button type="button" id="resend-code" class="hidden w-full text-xs text-gray-300 hover:text-accent">Enviar otro código</button>
+            <button type="button" id="verify-account" class="w-full text-xs text-gray-300 hover:text-accent">Verificar mi correo</button>
         </form>
     </div>
 
-    <script>
-        // Simulación de base de datos en el navegador (localStorage)
-        function checkUserExistence() {
-            const email = document.getElementById('email').value.trim().toLowerCase();
-            if (!email) return;
-
-            const users = JSON.parse(localStorage.getItem('academy_users') || '{}');
-            const registerFields = document.getElementById('registerFields');
-            const subtitle = document.getElementById('form-subtitle');
-            const btn = document.getElementById('submitBtn');
-            const msg = document.getElementById('msg');
-
-            if (users[email]) {
-                // El usuario ya existe
-                registerFields.classList.add('hidden');
-                subtitle.textContent = "Bienvenido de nuevo. Ingresa tu contraseña.";
-                btn.textContent = "Iniciar Sesión";
-                msg.textContent = `Cuenta encontrada (${users[email].area}).`;
-            } else {
-                // Es un usuario nuevo (registro)
-                registerFields.classList.remove('hidden');
-                subtitle.textContent = "Primer registro detectado. Completa tus datos.";
-                btn.textContent = "Registrar e Ingresar";
-                msg.textContent = "Se activará tu acceso por 365 días.";
-            }
-        }
-
-        function handleAuth(event) {
-            event.preventDefault();
-            const email = document.getElementById('email').value.trim().toLowerCase();
-            const password = document.getElementById('password').value;
-            let users = JSON.parse(localStorage.getItem('academy_users') || '{}');
-
-            if (users[email]) {
-                // Validar acceso existente
-                if (users[email].password === password) {
-                    if (Date.parse(users[email].expires_at) <= Date.now() || Number.isNaN(Date.parse(users[email].expires_at))) {
-                        document.getElementById('msg').textContent = 'Tu licencia ha caducado.';
-                        return;
-                    }
-                    const { password: storedPassword, ...session } = users[email];
-                    localStorage.setItem('academy_current_user', JSON.stringify({ ...session, role: session.role || 'empleado' }));
-                    window.location.href = 'index.html'; // Redirige al panel
-                } else {
-                    alert('Contraseña incorrecta.');
-                }
-            } else {
-                // Registrar nuevo usuario con vigencia de 1 año
-                const nombre = document.getElementById('nombre').value.trim();
-                const area = document.getElementById('area').value;
-                if (!nombre) {
-                    checkUserExistence();
-                    document.getElementById('msg').textContent = 'Ingresa tu nombre completo para registrarte.';
-                    document.getElementById('nombre').focus();
-                    return;
-                }
-
-                const createdAt = new Date();
-                const expirationDate = new Date(createdAt.getTime() + 365 * 24 * 60 * 60 * 1000);
-
-                const newUser = {
-                    email,
-                    password,
-                    nombre,
-                    area,
-                    role: 'empleado',
-                    created_at: createdAt.toISOString(),
-                    expires_at: expirationDate.toISOString()
-                };
-
-                users[email] = newUser;
-                localStorage.setItem('academy_users', JSON.stringify(users));
-                const { password: storedPassword, ...session } = newUser;
-                localStorage.setItem('academy_current_user', JSON.stringify(session));
-                
-                window.location.href = 'index.html'; // Redirige al panel
-            }
-        }
-    </script>
+    <script type="module" src="dist/login.js"></script>
 </body>
 </html>
