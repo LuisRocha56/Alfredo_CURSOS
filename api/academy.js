@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { del, head, issueSignedToken, presignUrl } from '@vercel/blob';
-import { currentUser, database, handleError, HttpError, requireRole, requireSameOrigin } from '../lib/server.js';
+import { handleAuthRequest } from '@neon/auth/server';
+import { authConfig, currentUser, database, handleError, HttpError, requireRole, requireSameOrigin } from '../lib/server.js';
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const allowedType = type => type === 'application/pdf' || type.startsWith('image/') || type.startsWith('video/');
@@ -15,6 +16,37 @@ async function bodyJson(request) {
     } catch (error) {
         if (error instanceof SyntaxError) throw new HttpError(400, 'La solicitud no es válida.');
         throw error;
+    }
+}
+
+async function manageableUser(sql, userId, masterId) {
+    if (!uuid.test(userId || '') || userId === masterId) throw new HttpError(400, 'Usuario no válido.');
+    const rows = await sql`
+        SELECT u.id, COALESCE(p.role, 'empleado') AS role
+        FROM neon_auth."user" u LEFT JOIN public.academy_profiles p ON p.user_id = u.id
+        WHERE u.id = ${userId}
+    `;
+    if (!rows.length) throw new HttpError(404, 'No se encontró el usuario.');
+    if (rows[0].role === 'master') throw new HttpError(403, 'No puedes modificar la cuenta master.');
+}
+
+async function adminAuth(request, path, body) {
+    const upstreamRequest = new Request(new URL('/api/auth/admin', request.url), {
+        method: 'POST',
+        headers: {
+            cookie: request.headers.get('cookie') || '',
+            origin: new URL(request.url).origin,
+            'content-type': 'application/json'
+        },
+        body: JSON.stringify(body)
+    });
+    const response = await handleAuthRequest(authConfig().baseUrl, upstreamRequest, `admin/${path}`);
+    if (response.status === 401 || response.status === 403) {
+        throw new HttpError(403, 'Tu cuenta master también necesita permisos de administrador en Neon Auth.');
+    }
+    if (!response.ok) {
+        console.error('Neon Auth rechazó una operación administrativa:', path, response.status);
+        throw new HttpError(502, 'Neon Auth no pudo completar la operación. Revisa la configuración y vuelve a intentar.');
     }
 }
 
@@ -40,12 +72,68 @@ export default {
             if (request.method === 'GET' && action === 'users') {
                 requireRole(user, ['master']);
                 const users = await sql`
-                    SELECT u.id, u.name, u.email, COALESCE(p.role, 'empleado') AS role
+                    SELECT u.id, u.name, u.email, u."emailVerified" AS verified,
+                        COALESCE(u.banned, false) AS banned, p.area,
+                        COALESCE(p.role, 'empleado') AS role,
+                        COALESCE(p.expires_at, u."createdAt" + interval '365 days') AS expires_at
                     FROM neon_auth."user" u LEFT JOIN public.academy_profiles p ON p.user_id = u.id
-                    WHERE u."emailVerified" = true AND COALESCE(u.banned, false) = false
                     ORDER BY u.name, u.email
                 `;
                 return Response.json(users, { headers: { 'Cache-Control': 'no-store' } });
+            }
+
+            if (request.method === 'GET' && action === 'user-progress') {
+                requireRole(user, ['master']);
+                const userId = url.searchParams.get('id');
+                if (!uuid.test(userId || '')) throw new HttpError(400, 'Usuario no válido.');
+                const progress = await sql`
+                    SELECT c.id, c.title, count(m.id)::integer AS total,
+                        count(p.module_id)::integer AS completed
+                    FROM public.academy_courses c
+                    LEFT JOIN public.academy_modules m ON m.course_id = c.id
+                    LEFT JOIN public.academy_progress p ON p.module_id = m.id AND p.user_id = ${userId}
+                    GROUP BY c.id ORDER BY c.title
+                `;
+                return Response.json(progress, { headers: { 'Cache-Control': 'no-store' } });
+            }
+
+            if (request.method === 'POST' && ['password', 'suspension', 'expiration'].includes(action)) {
+                requireRole(user, ['master']);
+                const body = await bodyJson(request);
+                if (!body || typeof body !== 'object' || Array.isArray(body)) throw new HttpError(400, 'Solicitud no válida.');
+                await manageableUser(sql, body.userId, user.user_id);
+                if (action === 'password') {
+                    if (typeof body.password !== 'string' || body.password.length < 8 || body.password.length > 128) {
+                        throw new HttpError(400, 'La contraseña debe tener entre 8 y 128 caracteres.');
+                    }
+                    await adminAuth(request, 'set-user-password', { userId: body.userId, newPassword: body.password });
+                    try {
+                        await adminAuth(request, 'revoke-user-sessions', { userId: body.userId });
+                    } catch (error) {
+                        console.error('No se pudieron revocar las sesiones tras cambiar la contraseña:', error);
+                        throw new HttpError(502, 'La contraseña cambió, pero no se pudieron cerrar las sesiones anteriores.');
+                    }
+                } else if (action === 'suspension') {
+                    if (typeof body.suspended !== 'boolean') throw new HttpError(400, 'Estado no válido.');
+                    await adminAuth(request, body.suspended ? 'ban-user' : 'unban-user', { userId: body.userId });
+                } else {
+                    const date = body.date;
+                    const end = typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date)
+                        ? new Date(`${date}T23:59:59.999Z`) : new Date(NaN);
+                    if (!Number.isFinite(end.getTime()) || end.toISOString().slice(0, 10) !== date) {
+                        throw new HttpError(400, 'Fecha de vigencia no válida.');
+                    }
+                    const expiresAt = end.toISOString();
+                    const rows = await sql`
+                        INSERT INTO public.academy_profiles (user_id, created_at, expires_at)
+                        SELECT id, "createdAt", ${expiresAt}::timestamptz FROM neon_auth."user" WHERE id = ${body.userId}
+                        ON CONFLICT (user_id) DO UPDATE SET expires_at = EXCLUDED.expires_at
+                        WHERE academy_profiles.role <> 'master'
+                        RETURNING user_id
+                    `;
+                    if (!rows.length) throw new HttpError(404, 'No se pudo actualizar la vigencia del usuario.');
+                }
+                return Response.json({ ok: true });
             }
 
             if (request.method === 'POST' && action === 'role') {

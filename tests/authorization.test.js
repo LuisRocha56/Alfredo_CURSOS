@@ -12,9 +12,16 @@ let role = 'empleado';
 let verified = true;
 let expired = false;
 let queries = [];
+let targetRole = 'empleado';
+let adminCalls = [];
+let adminStatus = 200;
 
 globalThis.fetch = async (url, options) => {
     if (String(url).startsWith('https://auth.example.test/')) {
+        if (String(url).includes('/admin/')) {
+            adminCalls.push({ path: new URL(url).pathname, body: JSON.parse(options.body), cookie: options.headers.get('cookie') });
+            return Response.json({ ok: true }, { status: adminStatus });
+        }
         return Response.json({
             user: { id: userId, name: 'Usuario', email: 'user@example.test', emailVerified: verified },
             session: { id: 'session' }
@@ -22,11 +29,20 @@ globalThis.fetch = async (url, options) => {
     }
     const body = JSON.parse(options.body);
     queries.push(body.query);
-    if (body.query.includes('INSERT INTO public.academy_profiles')) {
+    if (body.query.includes('RETURNING user_id, area, role, expires_at')) {
         return Response.json({
             fields: ['user_id', 'area', 'role', 'expires_at'].map(name => ({ name, dataTypeID: 25 })),
             rows: [[userId, null, role, expired ? '2000-01-01T00:00:00Z' : '2100-01-01T00:00:00Z']]
         });
+    }
+    if (body.query.includes('SELECT u.id, COALESCE(p.role')) {
+        return Response.json({
+            fields: ['id', 'role'].map(name => ({ name, dataTypeID: 25 })),
+            rows: [[otherId, targetRole]]
+        });
+    }
+    if (body.query.includes('INSERT INTO public.academy_profiles')) {
+        return Response.json({ fields: [{ name: 'user_id', dataTypeID: 25 }], rows: [[otherId]] });
     }
     throw new Error('Unexpected database query');
 };
@@ -34,10 +50,38 @@ globalThis.fetch = async (url, options) => {
 function request(action, body, origin = 'https://academy.example.test') {
     return new Request(`https://academy.example.test/api/academy?action=${action}`, {
         method: 'POST',
-        headers: { origin, 'content-type': 'application/json' },
+        headers: { origin, 'content-type': 'application/json', cookie: '__Secure-neon-auth.session_token=test' },
         body: JSON.stringify(body)
     });
 }
+
+test('only master may manage passwords, suspensions, expiration and progress', async () => {
+        role = 'administrador';
+        for (const action of ['password', 'suspension', 'expiration']) {
+            assert.equal((await academy.fetch(request(action, { userId: otherId }))).status, 403);
+        }
+        assert.equal((await academy.fetch(new Request(`https://academy.example.test/api/academy?action=user-progress&id=${otherId}`))).status, 403);
+        role = 'master';
+        targetRole = 'master';
+        assert.equal((await academy.fetch(request('password', { userId: otherId, password: 'strongpassword' }))).status, 403);
+        targetRole = 'empleado';
+        assert.equal((await academy.fetch(request('expiration', { userId: otherId, date: '2026-02-31' }))).status, 400);
+        assert.equal((await academy.fetch(request('expiration', { userId: otherId, date: '2026-12-31' }))).status, 200);
+        assert.equal((await academy.fetch(request('password', { userId: userId, password: 'strongpassword' }))).status, 400);
+});
+
+test('master password changes use Neon Auth and revoke existing sessions', async () => {
+        role = 'master';
+        targetRole = 'empleado';
+        adminCalls = [];
+        assert.equal((await academy.fetch(request('password', { userId: otherId, password: 'strongpassword' }))).status, 200);
+        assert.deepEqual(adminCalls.map(call => call.path), ['/admin/set-user-password', '/admin/revoke-user-sessions']);
+        assert.equal(adminCalls[0].body.newPassword, 'strongpassword');
+        assert.match(adminCalls[0].cookie, /session_token=test/);
+        adminStatus = 403;
+        assert.equal((await academy.fetch(request('suspension', { userId: otherId, suspended: true }))).status, 403);
+        adminStatus = 200;
+});
 
 test('only master can change roles and employees cannot create courses', async () => {
     role = 'empleado';

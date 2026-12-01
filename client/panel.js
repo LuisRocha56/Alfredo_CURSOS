@@ -60,39 +60,155 @@ async function renderUsers() {
     const users = await api('users');
     const container = element('users');
     container.replaceChildren();
+    if (!users.length) {
+        container.append(text('p', 'No hay cuentas registradas.', 'text-sm text-gray-400'));
+        return;
+    }
     for (const user of users) {
-        const row = document.createElement('div');
-        row.className = 'flex flex-wrap items-center justify-between gap-3 border-t border-bordercolor pt-3';
+        const row = document.createElement('article');
+        row.className = 'border border-bordercolor rounded p-4 space-y-3';
+        row.dataset.search = `${user.name} ${user.email}`.toLowerCase();
         const details = document.createElement('div');
         details.append(text('p', user.name, 'text-sm font-semibold'), text('p', user.email, 'text-xs text-gray-400 mt-1'));
+        details.append(text('p', `${user.area || 'Sin área'} · ${user.verified ? 'Correo verificado' : 'Correo sin verificar'} · ${user.banned ? 'Suspendido' : 'Activo'}`, 'text-xs text-gray-400 mt-1'));
         row.append(details);
+        const status = text('p', '', 'text-xs text-accent');
+        status.setAttribute('role', 'status');
         if (user.role === 'master') {
             row.append(text('span', 'Master', 'text-xs text-accent'));
         } else {
+            const actions = document.createElement('div');
+            actions.className = 'flex flex-wrap items-center gap-3';
             const select = document.createElement('select');
             select.className = 'bg-darkbg border border-bordercolor rounded px-3 py-2 text-sm';
             select.setAttribute('aria-label', `Rol de ${user.name}`);
             for (const role of ['empleado', 'administrador']) select.add(new Option(role === 'empleado' ? 'Empleado' : 'Administrador', role));
             select.value = user.role;
+            select.disabled = !user.verified || user.banned;
             select.addEventListener('change', async () => {
                 select.disabled = true;
-                element('users-message').textContent = 'Guardando rol...';
+                status.textContent = 'Guardando rol...';
                 try {
                     await api('role', { body: { userId: user.id, role: select.value } });
                     user.role = select.value;
-                    element('users-message').textContent = 'Rol actualizado.';
+                    status.textContent = 'Rol actualizado.';
                 } catch (error) {
                     select.value = user.role;
-                    element('users-message').textContent = error.message;
+                    status.textContent = error.message;
                 } finally {
                     select.disabled = false;
                 }
             });
-            row.append(select);
+            const suspend = text('button', user.banned ? 'Reactivar' : 'Suspender', 'border border-bordercolor rounded px-3 py-2 text-xs hover:border-gray-500');
+            suspend.type = 'button';
+            suspend.addEventListener('click', async () => {
+                if (!confirm(`${user.banned ? 'Reactivar' : 'Suspender'} la cuenta de ${user.name}?`)) return;
+                suspend.disabled = true;
+                try {
+                    await api('suspension', { body: { userId: user.id, suspended: !user.banned } });
+                    await renderUsers();
+                    element('users-message').textContent = 'Estado actualizado.';
+                } catch (error) {
+                    status.textContent = error.message;
+                    suspend.disabled = false;
+                }
+            });
+            actions.append(select, suspend);
+            row.append(actions);
+
+            const passwordDetails = document.createElement('details');
+            passwordDetails.append(text('summary', 'Cambiar contraseña', 'cursor-pointer text-xs text-accent'));
+            const passwordForm = document.createElement('form');
+            passwordForm.className = 'flex flex-wrap gap-2 mt-3';
+            const password = document.createElement('input');
+            password.type = 'password';
+            password.autocomplete = 'new-password';
+            password.minLength = 8;
+            password.maxLength = 128;
+            password.required = true;
+            password.placeholder = 'Nueva contraseña';
+            password.setAttribute('aria-label', `Nueva contraseña de ${user.name}`);
+            password.className = 'bg-darkbg border border-bordercolor rounded px-3 py-2 text-sm';
+            const savePassword = text('button', 'Cambiar contraseña', 'border border-bordercolor rounded px-3 py-2 text-xs');
+            passwordForm.append(password, savePassword);
+            passwordForm.addEventListener('submit', async event => {
+                event.preventDefault();
+                if (!confirm(`Cambiar la contraseña de ${user.name} y cerrar sus sesiones?`)) return;
+                savePassword.disabled = true;
+                try {
+                    await api('password', { body: { userId: user.id, password: password.value } });
+                    password.value = '';
+                    passwordDetails.open = false;
+                    status.textContent = 'Contraseña actualizada y sesiones cerradas.';
+                } catch (error) {
+                    password.value = '';
+                    status.textContent = error.message;
+                } finally {
+                    savePassword.disabled = false;
+                }
+            });
+            passwordDetails.append(passwordForm);
+            row.append(passwordDetails);
+
+            const expirationForm = document.createElement('form');
+            expirationForm.className = 'flex flex-wrap items-center gap-2';
+            const expirationLabel = text('label', 'Vigencia hasta (UTC)', 'text-xs text-gray-400');
+            const expiration = document.createElement('input');
+            expiration.type = 'date';
+            expiration.required = true;
+            expiration.value = String(user.expires_at).slice(0, 10);
+            expiration.className = 'bg-darkbg border border-bordercolor rounded px-3 py-2 text-sm';
+            expirationLabel.append(' ', expiration);
+            const saveExpiration = text('button', 'Guardar vigencia', 'border border-bordercolor rounded px-3 py-2 text-xs');
+            expirationForm.append(expirationLabel, saveExpiration);
+            expirationForm.addEventListener('submit', async event => {
+                event.preventDefault();
+                saveExpiration.disabled = true;
+                try {
+                    await api('expiration', { body: { userId: user.id, date: expiration.value } });
+                    status.textContent = 'Vigencia actualizada.';
+                } catch (error) {
+                    status.textContent = error.message;
+                } finally {
+                    saveExpiration.disabled = false;
+                }
+            });
+            row.append(expirationForm);
         }
+        const progressDetails = document.createElement('details');
+        progressDetails.append(text('summary', 'Ver progreso', 'cursor-pointer text-xs text-accent'));
+        const progress = text('div', '', 'space-y-1 mt-2 text-xs text-gray-300');
+        progressDetails.append(progress);
+        progressDetails.addEventListener('toggle', async () => {
+            if (!progressDetails.open) return;
+            progress.textContent = 'Cargando progreso...';
+            try {
+                const courses = await api('user-progress', { id: user.id });
+                progress.replaceChildren();
+                if (!courses.length) progress.textContent = 'No hay cursos disponibles.';
+                for (const course of courses) progress.append(text('p', `${course.title}: ${course.completed} de ${course.total} módulos`, ''));
+            } catch (error) {
+                progress.textContent = error.message;
+            }
+        });
+        row.append(progressDetails, status);
         container.append(row);
     }
+    filterUsers();
 }
+
+function filterUsers() {
+    const search = element('user-search').value.trim().toLowerCase();
+    const rows = element('users').querySelectorAll('article');
+    let visible = 0;
+    for (const row of rows) {
+        row.hidden = !row.dataset.search.includes(search);
+        if (!row.hidden) visible++;
+    }
+    element('users-search-message').textContent = rows.length && !visible ? 'No se encontraron usuarios.' : '';
+}
+
+element('user-search').addEventListener('input', filterUsers);
 
 element('course-form').addEventListener('submit', async event => {
     event.preventDefault();
