@@ -13,7 +13,7 @@ const paths = new Set([
 export default {
     async fetch(request) {
         try {
-            const path = new URL(request.url).pathname.replace(/^\/api\/auth\//, '');
+            const path = new URL(request.url).pathname.replace(/^\/api\/auth\//, '').replace('--', '/');
             if (!paths.has(path)) return Response.json({ error: 'Ruta no disponible.' }, { status: 404 });
             if (request.method !== 'GET' && request.method !== 'POST') {
                 return Response.json({ error: 'Método no permitido.' }, { status: 405 });
