@@ -3,12 +3,186 @@ import { api, logout } from './common.js';
 
 const element = id => document.getElementById(id);
 let currentUser;
+let analyticsData = null;
+let analyticsRequest = 0;
 
 function text(tag, value, className) {
     const node = document.createElement(tag);
     node.textContent = value;
     node.className = className;
     return node;
+}
+
+function progressPercentage(completed, total) {
+    if (total <= 0 || completed <= 0) return 0;
+    if (completed >= total) return 100;
+    return Math.max(1, Math.min(99, Math.round(completed / total * 100)));
+}
+
+function populateAnalyticsSelect(courses) {
+    const select = element('analytics-course-select');
+    if (!select) return;
+    const previous = select.value;
+    select.replaceChildren();
+
+    if (!courses.length) {
+        select.add(new Option('No hay cursos creados', ''));
+        select.disabled = true;
+        return;
+    }
+
+    select.disabled = false;
+    for (const course of courses) {
+        select.add(new Option(`${course.title} (${course.total} módulos)`, course.id));
+    }
+
+    if (previous && courses.some(c => c.id === previous)) {
+        select.value = previous;
+    } else {
+        select.value = courses[0].id;
+    }
+}
+
+function renderAnalyticsRows() {
+    const container = element('analytics-list');
+    const message = element('analytics-message');
+    if (!analyticsData) return;
+    container.replaceChildren();
+
+    if (!analyticsData.employees.length) {
+        message.textContent = 'No hay empleados registrados para mostrar.';
+        return;
+    }
+
+    const query = element('analytics-search').value.trim().toLowerCase();
+    const statusFilter = element('analytics-status-filter').value;
+    const totalModules = analyticsData.course.total || 0;
+
+    const filtered = analyticsData.employees.filter(emp => {
+        const pct = progressPercentage(emp.completed, totalModules);
+        if (statusFilter === 'completed' && pct !== 100) return false;
+        if (statusFilter === 'progress' && (pct === 0 || pct === 100)) return false;
+        if (statusFilter === 'pending' && pct !== 0) return false;
+
+        if (!query) return true;
+        const haystack = `${emp.name || ''} ${emp.email || ''} ${emp.area || ''}`.toLowerCase();
+        return haystack.includes(query);
+    });
+
+    if (!filtered.length) {
+        message.textContent = 'Ningún colaborador coincide con los filtros actuales.';
+        return;
+    }
+
+    message.textContent = `Mostrando ${filtered.length} de ${analyticsData.employees.length} colaboradores.`;
+
+    for (const emp of filtered) {
+        const pct = progressPercentage(emp.completed, totalModules);
+        const row = document.createElement('div');
+        row.className = 'p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-cardbg/60 transition-colors';
+
+        const info = document.createElement('div');
+        info.className = 'min-w-0';
+
+        const topLine = document.createElement('div');
+        topLine.className = 'flex flex-wrap items-center gap-2';
+        topLine.append(
+            text('span', emp.name || 'Sin nombre', 'font-medium text-sm text-gray-100 truncate'),
+            text('span', emp.area || 'Sin área', 'text-[11px] font-mono px-2 py-0.5 rounded border border-bordercolor text-gray-400')
+        );
+        if (emp.banned) {
+            topLine.append(text('span', 'Suspendido', 'text-[11px] font-mono px-2 py-0.5 rounded bg-red-900/40 text-red-300'));
+        }
+
+        const subText = emp.last_activity
+            ? `${emp.email} · Última actividad: ${new Date(emp.last_activity).toLocaleDateString('es-MX')}`
+            : `${emp.email} · Sin actividad registrada`;
+
+        info.append(topLine, text('p', subText, 'text-xs font-mono text-gray-400 mt-1 truncate'));
+
+        const progressWrap = document.createElement('div');
+        progressWrap.className = 'w-full sm:w-64 shrink-0 space-y-1.5';
+
+        const labels = document.createElement('div');
+        labels.className = 'flex justify-between text-xs font-mono';
+        labels.append(
+            text('span', `${emp.completed} de ${totalModules} módulos`, 'text-gray-400'),
+            text('span', `${pct}%`, pct === 100 ? 'text-accent font-semibold' : 'text-gray-200 font-semibold')
+        );
+
+        const track = document.createElement('div');
+        track.className = 'w-full h-1.5 bg-bordercolor rounded-full overflow-hidden';
+
+        const fill = document.createElement('div');
+        fill.className = `${pct === 100 ? 'bg-accent' : pct > 0 ? 'bg-amber-400' : 'bg-bordercolor'} h-full transition-all duration-300`;
+        fill.style.width = `${pct}%`;
+        track.append(fill);
+
+        progressWrap.append(labels, track);
+        row.append(info, progressWrap);
+        container.append(row);
+    }
+}
+
+async function loadCourseAnalytics(courseId) {
+    const message = element('analytics-message');
+    const exportBtn = element('analytics-export');
+    const requestId = ++analyticsRequest;
+    analyticsData = null;
+    exportBtn.disabled = true;
+    element('analytics-list').replaceChildren();
+    for (const id of ['kpi-avg', 'kpi-completed', 'kpi-in-progress', 'kpi-not-started']) {
+        element(id).textContent = '—';
+    }
+    element('kpi-total-users').textContent = '0 colaboradores';
+    element('bar-completed').style.width = '0%';
+    element('bar-progress').style.width = '0%';
+    element('bar-pending').style.width = '0%';
+    if (!courseId) {
+        message.textContent = 'Selecciona un curso para consultar su avance.';
+        return;
+    }
+
+    message.textContent = 'Cargando métricas del curso...';
+
+    try {
+        const result = await api('course-analytics', { id: courseId });
+        if (requestId !== analyticsRequest) return;
+        analyticsData = result;
+        const { course, employees } = analyticsData;
+        const totalUsers = employees.length;
+        const totalModules = course.total || 0;
+
+        let completedCount = 0;
+        let inProgressCount = 0;
+        let notStartedCount = 0;
+        let sumPercent = 0;
+
+        for (const emp of employees) {
+            const pct = progressPercentage(emp.completed, totalModules);
+            sumPercent += pct;
+            if (pct === 100) completedCount++;
+            else if (pct > 0) inProgressCount++;
+            else notStartedCount++;
+        }
+
+        const avg = totalUsers > 0 ? Math.round(sumPercent / totalUsers) : 0;
+
+        element('kpi-avg').textContent = `${avg}%`;
+        element('kpi-completed').textContent = completedCount;
+        element('kpi-in-progress').textContent = inProgressCount;
+        element('kpi-not-started').textContent = notStartedCount;
+        element('kpi-total-users').textContent = `${totalUsers} colaboradores`;
+
+        element('bar-completed').style.width = totalUsers ? `${(completedCount / totalUsers) * 100}%` : '0%';
+        element('bar-progress').style.width = totalUsers ? `${(inProgressCount / totalUsers) * 100}%` : '0%';
+        element('bar-pending').style.width = totalUsers ? `${(notStartedCount / totalUsers) * 100}%` : '0%';
+
+        exportBtn.disabled = totalUsers === 0;
+        renderAnalyticsRows();
+    } catch (error) {
+        if (requestId === analyticsRequest) message.textContent = error.message;
+    }
 }
 
 async function renderCourses() {
@@ -18,7 +192,7 @@ async function renderCourses() {
     let active = 0;
     let finished = 0;
     for (const course of courses) {
-        const percent = course.total ? Math.round(course.completed / course.total * 100) : 0;
+        const percent = progressPercentage(course.completed, course.total);
         const done = course.total > 0 && course.completed === course.total;
         if (done) finished++;
         else if (course.completed) active++;
@@ -54,6 +228,11 @@ async function renderCourses() {
     element('in-progress-courses').textContent = active;
     element('completed-courses').textContent = finished;
     element('courses-message').textContent = courses.length ? 'En pantallas pequeñas, desliza la tabla para ver más.' : 'Todavía no hay cursos disponibles.';
+
+    if (currentUser && ['master', 'administrador'].includes(currentUser.role)) {
+        populateAnalyticsSelect(courses);
+        await loadCourseAnalytics(element('analytics-course-select').value);
+    }
 }
 
 async function renderUsers() {
@@ -93,6 +272,9 @@ async function renderUsers() {
                     user.role = select.value;
                     expirationForm.classList.toggle('hidden', user.role !== 'empleado');
                     status.textContent = 'Rol actualizado.';
+                    if (element('analytics-course-select').value) {
+                        await loadCourseAnalytics(element('analytics-course-select').value);
+                    }
                 } catch (error) {
                     select.value = user.role;
                     status.textContent = error.message;
@@ -108,6 +290,9 @@ async function renderUsers() {
                 try {
                     await api('suspension', { body: { userId: user.id, suspended: !user.banned } });
                     await renderUsers();
+                    if (element('analytics-course-select').value) {
+                        await loadCourseAnalytics(element('analytics-course-select').value);
+                    }
                     element('users-message').textContent = 'Estado actualizado.';
                 } catch (error) {
                     status.textContent = error.message;
@@ -212,6 +397,45 @@ function filterUsers() {
 
 element('user-search').addEventListener('input', filterUsers);
 
+element('analytics-course-select').addEventListener('change', event => {
+    loadCourseAnalytics(event.target.value);
+});
+
+element('analytics-search').addEventListener('input', renderAnalyticsRows);
+element('analytics-status-filter').addEventListener('change', renderAnalyticsRows);
+
+element('analytics-export').addEventListener('click', () => {
+    if (!analyticsData || !analyticsData.employees.length) return;
+    const totalModules = analyticsData.course.total || 0;
+    const headers = ['Nombre', 'Correo', 'Area', 'Modulos Completados', 'Total Modulos', 'Porcentaje', 'Ultima Actividad'];
+    const rows = analyticsData.employees.map(emp => {
+        const pct = progressPercentage(emp.completed, totalModules);
+        const lastDate = emp.last_activity ? new Date(emp.last_activity).toISOString().slice(0, 10) : 'Sin actividad';
+        return [
+            emp.name || 'Sin nombre',
+            emp.email || '',
+            emp.area || 'Sin area',
+            emp.completed,
+            totalModules,
+            `${pct}%`,
+            lastDate
+        ].map(val => {
+            const value = String(val);
+            const safe = /^[\t\r\n]|^[ \t\r\n]*[=+\-@]/.test(value) ? `'${value}` : value;
+            return `"${safe.replaceAll('"', '""')}"`;
+        }).join(',');
+    });
+
+    const csv = `\uFEFF${headers.join(',')}\n${rows.join('\n')}`;
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `avance_${analyticsData.course.title.toLowerCase().replace(/[^a-z0-9]+/g, '_')}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+});
+
 element('course-form').addEventListener('submit', async event => {
     event.preventDefault();
     const files = Array.from(element('course-files').files);
@@ -302,7 +526,10 @@ async function start() {
             element('license-days').textContent = 'Sin límite';
             element('license-label').textContent = 'Vigencia de acceso';
         }
-        if (['master', 'administrador'].includes(currentUser.role)) element('admin-panel').classList.remove('hidden');
+        if (['master', 'administrador'].includes(currentUser.role)) {
+            element('analytics-panel').classList.remove('hidden');
+            element('admin-panel').classList.remove('hidden');
+        }
         await renderCourses();
         if (currentUser.role === 'master') {
             element('users-panel').classList.remove('hidden');

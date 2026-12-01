@@ -98,6 +98,41 @@ export default {
                 return Response.json(progress, { headers: { 'Cache-Control': 'no-store' } });
             }
 
+            if (request.method === 'GET' && action === 'course-analytics') {
+                requireRole(user, ['master', 'administrador']);
+                const courseId = url.searchParams.get('id');
+                if (!uuid.test(courseId || '')) throw new HttpError(400, 'Curso no válido.');
+
+                const courses = await sql`
+                    SELECT c.id, c.title, count(m.id)::integer AS total
+                    FROM public.academy_courses c
+                    LEFT JOIN public.academy_modules m ON m.course_id = c.id
+                    WHERE c.id = ${courseId}
+                    GROUP BY c.id
+                `;
+                if (!courses.length) throw new HttpError(404, 'No se encontró el curso.');
+
+                const employees = await sql`
+                    SELECT u.id, u.name, u.email, p.area,
+                        COALESCE(u.banned, false) AS banned,
+                        u."emailVerified" AS verified,
+                        count(pr.module_id)::integer AS completed,
+                        max(pr.completed_at) AS last_activity
+                    FROM neon_auth."user" u
+                    LEFT JOIN public.academy_profiles p ON p.user_id = u.id
+                    LEFT JOIN public.academy_modules m ON m.course_id = ${courseId}
+                    LEFT JOIN public.academy_progress pr ON pr.module_id = m.id AND pr.user_id = u.id
+                    WHERE COALESCE(p.role, 'empleado') = 'empleado'
+                    GROUP BY u.id, u.name, u.email, p.area, u.banned, u."emailVerified"
+                    ORDER BY completed DESC, u.name ASC, u.email ASC
+                `;
+
+                return Response.json({
+                    course: courses[0],
+                    employees
+                }, { headers: { 'Cache-Control': 'no-store' } });
+            }
+
             if (request.method === 'POST' && ['password', 'suspension', 'expiration'].includes(action)) {
                 requireRole(user, ['master']);
                 const body = await bodyJson(request);

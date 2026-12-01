@@ -80,6 +80,78 @@
             </div>
             <p id="courses-message" role="status" class="text-xs text-gray-400"><span class="sm:hidden">Desliza la tabla para ver más.</span></p>
         </section>
+
+        <!-- Panel Gráfico de Avance por Curso (Master y Administrador) -->
+        <section id="analytics-panel" class="hidden border border-bordercolor bg-cardbg p-6 rounded-lg space-y-6">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-bordercolor pb-4">
+                <div>
+                    <span class="text-xs font-mono uppercase tracking-wider text-accent">Métricas de capacitación</span>
+                    <h2 class="font-tech text-xl font-bold mt-1">Progreso de colaboradores por curso</h2>
+                    <p class="text-sm text-gray-400 mt-1">Visualiza el avance individual y grupal en cada capacitación.</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <label for="analytics-course-select" class="sr-only">Seleccionar curso</label>
+                    <select id="analytics-course-select" class="bg-darkbg border border-bordercolor rounded px-3 py-2 text-sm text-gray-100 focus:outline-none focus:border-accent">
+                        <option value="">Selecciona un curso...</option>
+                    </select>
+                    <button id="analytics-export" type="button" class="border border-bordercolor hover:border-gray-500 rounded px-3 py-2 text-xs font-mono text-gray-300 disabled:opacity-40" disabled>
+                        Exportar CSV
+                    </button>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                <div class="bg-darkbg border border-bordercolor rounded p-4">
+                    <p class="text-xs font-mono text-gray-400">PROMEDIO GRUPAL</p>
+                    <p id="kpi-avg" class="font-tech text-2xl font-bold text-accent mt-1">—</p>
+                </div>
+                <div class="bg-darkbg border border-bordercolor rounded p-4">
+                    <p class="text-xs font-mono text-gray-400">COMPLETADOS (100%)</p>
+                    <p id="kpi-completed" class="font-tech text-2xl font-bold text-emerald-300 mt-1">—</p>
+                </div>
+                <div class="bg-darkbg border border-bordercolor rounded p-4">
+                    <p class="text-xs font-mono text-gray-400">EN PROGRESO</p>
+                    <p id="kpi-in-progress" class="font-tech text-2xl font-bold text-amber-300 mt-1">—</p>
+                </div>
+                <div class="bg-darkbg border border-bordercolor rounded p-4">
+                    <p class="text-xs font-mono text-gray-400">SIN INICIAR (0%)</p>
+                    <p id="kpi-not-started" class="font-tech text-2xl font-bold text-gray-300 mt-1">—</p>
+                </div>
+            </div>
+
+            <div class="space-y-2">
+                <div class="flex justify-between text-xs font-mono text-gray-400">
+                    <span>Distribución del equipo</span>
+                    <span id="kpi-total-users">0 colaboradores</span>
+                </div>
+                <div class="w-full h-3 bg-darkbg border border-bordercolor rounded-full overflow-hidden flex" role="img" aria-label="Gráfico de distribución de avance">
+                    <div id="bar-completed" class="bg-accent h-full transition-all duration-300" style="width: 0%"></div>
+                    <div id="bar-progress" class="bg-amber-400 h-full transition-all duration-300" style="width: 0%"></div>
+                    <div id="bar-pending" class="bg-bordercolor h-full transition-all duration-300" style="width: 0%"></div>
+                </div>
+                <div class="flex flex-wrap gap-4 text-xs font-mono text-gray-400 pt-1">
+                    <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-accent inline-block"></span> Completado</span>
+                    <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block"></span> En progreso</span>
+                    <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-bordercolor inline-block"></span> Sin iniciar</span>
+                </div>
+            </div>
+
+            <div class="space-y-3">
+                <div class="flex flex-col sm:flex-row gap-3 justify-between">
+                    <input id="analytics-search" type="search" aria-label="Filtrar por nombre, correo o área" placeholder="Filtrar por nombre, correo o área..." class="bg-darkbg border border-bordercolor rounded px-3 py-2 text-sm text-gray-100 w-full sm:w-80">
+                    <select id="analytics-status-filter" aria-label="Filtrar por estado de avance" class="bg-darkbg border border-bordercolor rounded px-3 py-2 text-sm text-gray-200">
+                        <option value="all">Todos los estados</option>
+                        <option value="completed">Completados (100%)</option>
+                        <option value="progress">En progreso (1% - 99%)</option>
+                        <option value="pending">Sin iniciar (0%)</option>
+                    </select>
+                </div>
+
+                <div id="analytics-list" class="divide-y divide-bordercolor border border-bordercolor bg-darkbg rounded"></div>
+                <p id="analytics-message" role="status" class="text-xs text-gray-400"></p>
+            </div>
+        </section>
+
         <section id="admin-panel" class="hidden border border-bordercolor bg-cardbg p-6 rounded-lg space-y-4">
             <div>
                 <h2 class="font-tech text-xl font-bold">Crear curso</h2>
