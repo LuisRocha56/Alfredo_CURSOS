@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { del, head, issueSignedToken, presignUrl } from '@vercel/blob';
 import { handleAuthRequest } from '@neon/auth/server';
 import { authConfig, currentUser, database, handleError, HttpError, requireRole, requireSameOrigin } from '../lib/server.js';
+import { gradeExam, validateExam } from '../lib/exams.js';
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const allowedType = type => type === 'application/pdf' || type.startsWith('image/') || type.startsWith('video/');
@@ -29,6 +30,53 @@ async function manageableUser(sql, userId, masterId) {
     if (!rows.length) throw new HttpError(404, 'No se encontró el usuario.');
     if (rows[0].role === 'master') throw new HttpError(403, 'No puedes modificar la cuenta master.');
     return rows[0];
+}
+
+async function courseDetails(sql, courseId, userId) {
+    if (!uuid.test(courseId || '')) throw new HttpError(400, 'Curso no válido.');
+    const courses = await sql`SELECT id, title, description FROM public.academy_courses WHERE id = ${courseId}`;
+    if (!courses.length) throw new HttpError(404, 'No se encontró el curso.');
+    const modules = await sql`
+        SELECT m.id, m.title, m.content_type, m.text_content,
+            (p.module_id IS NOT NULL) AS completed, p.completed_at
+        FROM public.academy_modules m
+        LEFT JOIN public.academy_progress p ON p.module_id = m.id AND p.user_id = ${userId}
+        WHERE m.course_id = ${courseId} ORDER BY m.position
+    `;
+    const exams = await sql`
+        SELECT e.id, e.module_id, e.passing_score, COALESCE(r.attempts, 0)::integer AS attempts,
+            r.best_score, r.passed_at
+        FROM public.academy_exams e
+        LEFT JOIN public.academy_exam_results r ON r.exam_id = e.id AND r.user_id = ${userId}
+        WHERE e.course_id = ${courseId}
+        ORDER BY e.module_id NULLS LAST
+    `;
+    return { ...courses[0], modules, exams };
+}
+
+async function examDetails(sql, examId, userId) {
+    if (!uuid.test(examId || '')) throw new HttpError(400, 'Examen no válido.');
+    const exams = await sql`
+        SELECT e.id, e.passing_score, e.questions, COALESCE(r.attempts, 0)::integer AS attempts,
+            r.passed_at,
+            CASE WHEN e.module_id IS NOT NULL THEN EXISTS (
+                SELECT 1 FROM public.academy_progress p
+                WHERE p.user_id = ${userId} AND p.module_id = e.module_id
+            ) ELSE NOT EXISTS (
+                SELECT 1 FROM public.academy_modules m
+                LEFT JOIN public.academy_progress p ON p.module_id = m.id AND p.user_id = ${userId}
+                WHERE m.course_id = e.course_id AND p.module_id IS NULL
+            ) END AS ready
+        FROM public.academy_exams e
+        LEFT JOIN public.academy_exam_results r ON r.exam_id = e.id AND r.user_id = ${userId}
+        WHERE e.id = ${examId}
+    `;
+    if (!exams.length) throw new HttpError(404, 'No se encontró el examen.');
+    const exam = exams[0];
+    if (!exam.ready) throw new HttpError(403, 'Completa el contenido correspondiente antes de realizar el examen.');
+    if (exam.passed_at) throw new HttpError(409, 'Ya aprobaste este examen.');
+    if (exam.attempts >= 3) throw new HttpError(409, 'Agotaste tus intentos. Solicita a un administrador que los reinicie.');
+    return exam;
 }
 
 async function adminAuth(request, path, body) {
@@ -88,8 +136,11 @@ export default {
                 const userId = url.searchParams.get('id');
                 if (!uuid.test(userId || '')) throw new HttpError(400, 'Usuario no válido.');
                 const progress = await sql`
-                    SELECT c.id, c.title, count(m.id)::integer AS total,
-                        count(p.module_id)::integer AS completed
+                    SELECT c.id, c.title,
+                        (count(m.id) + (SELECT count(*) FROM public.academy_exams e WHERE e.course_id = c.id))::integer AS total,
+                        (count(p.module_id) + (SELECT count(*) FROM public.academy_exams e
+                            JOIN public.academy_exam_results r ON r.exam_id = e.id AND r.user_id = ${userId}
+                            WHERE e.course_id = c.id AND r.passed_at IS NOT NULL))::integer AS completed
                     FROM public.academy_courses c
                     LEFT JOIN public.academy_modules m ON m.course_id = c.id
                     LEFT JOIN public.academy_progress p ON p.module_id = m.id AND p.user_id = ${userId}
@@ -104,7 +155,8 @@ export default {
                 if (!uuid.test(courseId || '')) throw new HttpError(400, 'Curso no válido.');
 
                 const courses = await sql`
-                    SELECT c.id, c.title, count(m.id)::integer AS total
+                    SELECT c.id, c.title,
+                        (count(m.id) + (SELECT count(*) FROM public.academy_exams e WHERE e.course_id = c.id))::integer AS total
                     FROM public.academy_courses c
                     LEFT JOIN public.academy_modules m ON m.course_id = c.id
                     WHERE c.id = ${courseId}
@@ -116,8 +168,12 @@ export default {
                     SELECT u.id, u.name, u.email, p.area,
                         COALESCE(u.banned, false) AS banned,
                         u."emailVerified" AS verified,
-                        count(pr.module_id)::integer AS completed,
-                        max(pr.completed_at) AS last_activity
+                        (count(pr.module_id) + (SELECT count(*) FROM public.academy_exams e
+                            JOIN public.academy_exam_results r ON r.exam_id = e.id AND r.user_id = u.id
+                            WHERE e.course_id = ${courseId} AND r.passed_at IS NOT NULL))::integer AS completed,
+                        GREATEST(max(pr.completed_at), (SELECT max(r.last_attempt_at) FROM public.academy_exams e
+                            JOIN public.academy_exam_results r ON r.exam_id = e.id AND r.user_id = u.id
+                            WHERE e.course_id = ${courseId})) AS last_activity
                     FROM neon_auth."user" u
                     LEFT JOIN public.academy_profiles p ON p.user_id = u.id
                     LEFT JOIN public.academy_modules m ON m.course_id = ${courseId}
@@ -194,8 +250,11 @@ export default {
 
             if (request.method === 'GET' && action === 'courses') {
                 const courses = await sql`
-                    SELECT c.id, c.title, c.description, count(m.id)::integer AS total,
-                        count(p.module_id)::integer AS completed
+                    SELECT c.id, c.title, c.description,
+                        (count(m.id) + (SELECT count(*) FROM public.academy_exams e WHERE e.course_id = c.id))::integer AS total,
+                        (count(p.module_id) + (SELECT count(*) FROM public.academy_exams e
+                            JOIN public.academy_exam_results r ON r.exam_id = e.id AND r.user_id = ${user.user_id}
+                            WHERE e.course_id = c.id AND r.passed_at IS NOT NULL))::integer AS completed
                     FROM public.academy_courses c
                     LEFT JOIN public.academy_modules m ON m.course_id = c.id
                     LEFT JOIN public.academy_progress p ON p.module_id = m.id AND p.user_id = ${user.user_id}
@@ -205,18 +264,78 @@ export default {
             }
 
             if (request.method === 'GET' && action === 'course') {
-                const id = url.searchParams.get('id');
-                if (!uuid.test(id || '')) throw new HttpError(400, 'Curso no válido.');
-                const courses = await sql`SELECT id, title, description FROM public.academy_courses WHERE id = ${id}`;
-                if (!courses.length) throw new HttpError(404, 'No se encontró el curso.');
-                const modules = await sql`
-                    SELECT m.id, m.title, m.content_type, m.text_content,
-                        (p.module_id IS NOT NULL) AS completed
-                    FROM public.academy_modules m
-                    LEFT JOIN public.academy_progress p ON p.module_id = m.id AND p.user_id = ${user.user_id}
-                    WHERE m.course_id = ${id} ORDER BY m.position
+                const course = await courseDetails(sql, url.searchParams.get('id'), user.user_id);
+                return Response.json(course, { headers: { 'Cache-Control': 'no-store' } });
+            }
+
+            if (request.method === 'GET' && action === 'exam') {
+                const exam = await examDetails(sql, url.searchParams.get('id'), user.user_id);
+                return Response.json({
+                    id: exam.id, passing_score: exam.passing_score, attempts: exam.attempts,
+                    questions: exam.questions.map(({ question, options }) => ({ question, options }))
+                }, { headers: { 'Cache-Control': 'no-store' } });
+            }
+
+            if (request.method === 'POST' && action === 'submit-exam') {
+                const { examId, answers } = await bodyJson(request);
+                const exam = await examDetails(sql, examId, user.user_id);
+                const score = gradeExam(exam.questions, answers);
+                const results = await sql`
+                    INSERT INTO public.academy_exam_results (user_id, exam_id, attempts, best_score, passed_at, last_attempt_at)
+                    VALUES (${user.user_id}, ${examId}, 1, ${score},
+                        CASE WHEN ${score}::integer >= ${exam.passing_score}::integer THEN now() ELSE NULL END, now())
+                    ON CONFLICT (user_id, exam_id) DO UPDATE SET
+                        attempts = academy_exam_results.attempts + 1,
+                        best_score = GREATEST(academy_exam_results.best_score, EXCLUDED.best_score),
+                        passed_at = EXCLUDED.passed_at,
+                        last_attempt_at = now()
+                    WHERE academy_exam_results.attempts < 3 AND academy_exam_results.passed_at IS NULL
+                    RETURNING attempts, best_score, passed_at
                 `;
-                return Response.json({ ...courses[0], modules }, { headers: { 'Cache-Control': 'no-store' } });
+                if (!results.length) throw new HttpError(409, 'El examen ya fue aprobado o agotaste tus intentos.');
+                return Response.json({ score, ...results[0] }, { headers: { 'Cache-Control': 'no-store' } });
+            }
+
+            if (request.method === 'GET' && action === 'certificate') {
+                const course = await courseDetails(sql, url.searchParams.get('id'), user.user_id);
+                if (!course.modules.length || course.modules.some(module => !module.completed) ||
+                    course.exams.some(exam => !exam.passed_at)) {
+                    throw new HttpError(403, 'Completa los módulos y aprueba todos los exámenes para obtener el certificado.');
+                }
+                const completedAt = new Date(Math.max(...[
+                    ...course.modules.map(module => new Date(module.completed_at).getTime()),
+                    ...course.exams.map(exam => new Date(exam.passed_at).getTime())
+                ])).toISOString();
+                return Response.json({ name: user.name, course: course.title, completedAt }, { headers: { 'Cache-Control': 'no-store' } });
+            }
+
+            if (request.method === 'GET' && action === 'exam-recovery') {
+                requireRole(user, ['master', 'administrador']);
+                const results = await sql`
+                    SELECT r.user_id, u.name, u.email, e.id AS exam_id, c.title AS course_title,
+                        m.title AS module_title, r.best_score
+                    FROM public.academy_exam_results r
+                    JOIN public.academy_exams e ON e.id = r.exam_id
+                    JOIN public.academy_courses c ON c.id = e.course_id
+                    LEFT JOIN public.academy_modules m ON m.id = e.module_id
+                    JOIN neon_auth."user" u ON u.id = r.user_id
+                    WHERE r.attempts = 3 AND r.passed_at IS NULL
+                    ORDER BY r.last_attempt_at DESC
+                `;
+                return Response.json(results, { headers: { 'Cache-Control': 'no-store' } });
+            }
+
+            if (request.method === 'POST' && action === 'reset-exam') {
+                requireRole(user, ['master', 'administrador']);
+                const { userId, examId } = await bodyJson(request);
+                if (!uuid.test(userId || '') || !uuid.test(examId || '')) throw new HttpError(400, 'Examen o usuario no válido.');
+                const results = await sql`
+                    DELETE FROM public.academy_exam_results
+                    WHERE user_id = ${userId} AND exam_id = ${examId} AND attempts = 3 AND passed_at IS NULL
+                    RETURNING exam_id
+                `;
+                if (!results.length) throw new HttpError(409, 'Los intentos ya fueron reiniciados o el examen no está agotado.');
+                return Response.json({ ok: true });
             }
 
             if (request.method === 'POST' && action === 'complete') {
@@ -246,12 +365,14 @@ export default {
 
             if (request.method === 'POST' && action === 'create') {
                 requireRole(user, ['master', 'administrador']);
-                const { title, description, modules } = await bodyJson(request);
+                const { title, description, modules, finalExam } = await bodyJson(request);
                 if (typeof title !== 'string' || !title.trim() || title.length > 120 ||
                     typeof description !== 'string' || description.length > 240 ||
                     !Array.isArray(modules) || !modules.length || modules.length > 30) {
                     throw new HttpError(400, 'Revisa el título, descripción y archivos del curso.');
                 }
+                const exams = modules.map(module => module?.exam == null ? null : validateExam(module.exam));
+                const validatedFinal = finalExam == null ? null : validateExam(finalExam);
                 const keys = new Set();
                 for (const module of modules) {
                     if (!module || typeof module.title !== 'string' || !module.title.trim() || module.title.length > 255 ||
@@ -264,13 +385,22 @@ export default {
                     if (metadata.contentType !== module.type) throw new HttpError(400, 'El tipo de archivo no coincide.');
                 }
                 const courseId = randomUUID();
+                const moduleIds = modules.map(() => randomUUID());
                 await sql.transaction([
                     sql`INSERT INTO public.academy_courses (id, title, description, created_by)
                         VALUES (${courseId}, ${title.trim()}, ${description.trim()}, ${user.user_id})`,
                     ...modules.map((module, index) => sql`
-                        INSERT INTO public.academy_modules (course_id, position, title, content_type, storage_key)
-                        VALUES (${courseId}, ${index}, ${module.title.trim()}, ${module.type}, ${module.key})
-                    `)
+                        INSERT INTO public.academy_modules (id, course_id, position, title, content_type, storage_key)
+                        VALUES (${moduleIds[index]}, ${courseId}, ${index}, ${module.title.trim()}, ${module.type}, ${module.key})
+                    `),
+                    ...exams.flatMap((exam, index) => exam ? [sql`
+                        INSERT INTO public.academy_exams (id, course_id, module_id, passing_score, questions)
+                        VALUES (${randomUUID()}, ${courseId}, ${moduleIds[index]}, ${exam.passingScore}, ${JSON.stringify(exam.questions)}::jsonb)
+                    `] : []),
+                    ...(validatedFinal ? [sql`
+                        INSERT INTO public.academy_exams (id, course_id, module_id, passing_score, questions)
+                        VALUES (${randomUUID()}, ${courseId}, NULL, ${validatedFinal.passingScore}, ${JSON.stringify(validatedFinal.questions)}::jsonb)
+                    `] : [])
                 ]);
                 return Response.json({ id: courseId }, { status: 201 });
             }

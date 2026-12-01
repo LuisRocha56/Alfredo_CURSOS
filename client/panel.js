@@ -32,7 +32,7 @@ function populateAnalyticsSelect(courses) {
 
     select.disabled = false;
     for (const course of courses) {
-        select.add(new Option(`${course.title} (${course.total} módulos)`, course.id));
+        select.add(new Option(`${course.title} (${course.total} actividades)`, course.id));
     }
 
     if (previous && courses.some(c => c.id === previous)) {
@@ -105,7 +105,7 @@ function renderAnalyticsRows() {
         const labels = document.createElement('div');
         labels.className = 'flex justify-between text-xs font-mono';
         labels.append(
-            text('span', `${emp.completed} de ${totalModules} módulos`, 'text-gray-400'),
+            text('span', `${emp.completed} de ${totalModules} actividades`, 'text-gray-400'),
             text('span', `${pct}%`, pct === 100 ? 'text-accent font-semibold' : 'text-gray-200 font-semibold')
         );
 
@@ -372,7 +372,7 @@ async function renderUsers() {
                 const courses = await api('user-progress', { id: user.id });
                 progress.replaceChildren();
                 if (!courses.length) progress.textContent = 'No hay cursos disponibles.';
-                for (const course of courses) progress.append(text('p', `${course.title}: ${course.completed} de ${course.total} módulos`, ''));
+                for (const course of courses) progress.append(text('p', `${course.title}: ${course.completed} de ${course.total} actividades`, ''));
             } catch (error) {
                 progress.textContent = error.message;
             }
@@ -406,7 +406,7 @@ element('analytics-status-filter').addEventListener('change', renderAnalyticsRow
 element('analytics-export').addEventListener('click', () => {
     if (!analyticsData || !analyticsData.employees.length) return;
     const totalModules = analyticsData.course.total || 0;
-    const headers = ['Nombre', 'Correo', 'Area', 'Modulos Completados', 'Total Modulos', 'Porcentaje', 'Ultima Actividad'];
+    const headers = ['Nombre', 'Correo', 'Area', 'Actividades Completadas', 'Total Actividades', 'Porcentaje', 'Ultima Actividad'];
     const rows = analyticsData.employees.map(emp => {
         const pct = progressPercentage(emp.completed, totalModules);
         const lastDate = emp.last_activity ? new Date(emp.last_activity).toISOString().slice(0, 10) : 'Sin actividad';
@@ -439,6 +439,47 @@ element('logout').addEventListener('click', async () => {
     try { await logout(); } catch (error) { element('page-error').textContent = error.message; }
 });
 
+async function loadExamRecovery() {
+    const container = element('recovery-list');
+    const message = element('recovery-message');
+    message.textContent = 'Cargando exámenes...';
+    try {
+        const results = await api('exam-recovery');
+        container.replaceChildren();
+        message.textContent = results.length ? `${results.length} examen(es) con intentos agotados.` : 'No hay exámenes con intentos agotados.';
+        for (const result of results) {
+            const row = document.createElement('div');
+            row.className = 'border border-bordercolor rounded p-4 flex flex-wrap items-center justify-between gap-3';
+            const info = document.createElement('div');
+            info.append(
+                text('p', `${result.name} · ${result.email}`, 'text-sm font-semibold'),
+                text('p', `${result.course_title} · ${result.module_title ? `Examen: ${result.module_title}` : 'Examen final'} · Mejor nota: ${result.best_score}%`, 'text-xs text-gray-400 mt-1')
+            );
+            const button = text('button', 'Reiniciar intentos', 'border border-bordercolor rounded px-3 py-2 text-xs hover:border-accent disabled:opacity-40');
+            button.type = 'button';
+            button.addEventListener('click', async () => {
+                if (!confirm(`¿Reiniciar los intentos de ${result.name} en este examen?`)) return;
+                button.disabled = true;
+                try {
+                    await api('reset-exam', { body: { userId: result.user_id, examId: result.exam_id } });
+                    if (await loadExamRecovery()) message.textContent = 'Intentos reiniciados.';
+                } catch (error) {
+                    message.textContent = `No se pudieron reiniciar los intentos: ${error.message}`;
+                    button.disabled = false;
+                }
+            });
+            row.append(info, button);
+            container.append(row);
+        }
+        return true;
+    } catch (error) {
+        message.textContent = `No se pudieron cargar los exámenes: ${error.message}`;
+        return false;
+    }
+}
+
+element('recovery-refresh').addEventListener('click', loadExamRecovery);
+
 async function start() {
     try {
         currentUser = await api('me');
@@ -466,6 +507,8 @@ async function start() {
         if (['master', 'administrador'].includes(currentUser.role)) {
             element('analytics-panel').classList.remove('hidden');
             element('admin-panel').classList.remove('hidden');
+            element('recovery-panel').classList.remove('hidden');
+            await loadExamRecovery();
         }
         await renderCourses();
         if (currentUser.role === 'master') {

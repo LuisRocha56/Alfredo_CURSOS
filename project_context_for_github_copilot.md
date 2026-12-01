@@ -34,7 +34,12 @@ El proyecto utiliza páginas HTML, JavaScript y servicios de Vercel y Neon. No e
 
 - Master y administrador pueden crear cursos desde una vista independiente, indicando la cantidad de módulos, el título y el archivo de cada uno, en orden.
 - Se aceptan PDF, imágenes y videos: hasta 30 archivos por curso y 500 MB por archivo. El tamaño permitido por la aplicación no garantiza que el plan contratado tenga cuota suficiente.
-- La lista muestra módulos completados y porcentaje. El visor permite seleccionar módulos, volver al anterior y marcar el actual como completado.
+- Al crear un curso, master y administrador pueden añadir un examen de opción múltiple después de cualquier módulo y otro al final. Cada examen admite de 1 a 20 preguntas con cuatro opciones y una respuesta correcta; se configura una calificación aprobatoria de 1 a 100%.
+- Los exámenes se califican en el servidor según el porcentaje de respuestas correctas, redondeado al entero más cercano. Hay tres intentos por examen. Master y administrador pueden reiniciar intentos agotados desde el panel.
+- Se puede continuar sin aprobar un examen de módulo, pero cada examen de módulo requiere completar su contenido y el examen final requiere completar todos los módulos.
+- El avance reparte el mismo peso entre módulos completados y exámenes aprobados. Para aprobar el curso y ver el certificado hay que completar todos los módulos y aprobar cada examen configurado.
+- El certificado muestra el nombre de la cuenta, el curso y la fecha de finalización, y se puede imprimir o guardar como PDF. La firma permanece como espacio reservado hasta recibirla. Los cursos anteriores sin exámenes también permiten obtenerlo al completar sus módulos.
+- La lista muestra actividades completadas y porcentaje. El visor permite seleccionar módulos, volver al anterior y marcar el actual como completado.
 - El esquema admite módulos de texto, pero el formulario actual de creación recibe archivos; no ofrece un editor de texto.
 - Todavía no hay interfaz para editar o eliminar cursos, asignarlos a usuarios específicos ni migrar datos del prototipo.
 
@@ -53,12 +58,14 @@ El proyecto utiliza páginas HTML, JavaScript y servicios de Vercel y Neon. No e
 | `index.html`, `client/panel.js` | Panel de cursos, acceso a creación y administración de usuarios para master. |
 | `crear-curso.html`, `client/crear-curso.js` | Formulario de creación de cursos, títulos de módulos y carga de archivos. |
 | `curso.html`, `client/curso.js` | Visor de módulos y avance individual. |
+| `certificado.html`, `client/certificado.js` | Certificado imprimible del usuario, disponible únicamente después de aprobar. |
 | `client/common.js` | Cliente de Neon Auth, llamadas a la API de Academy y cierre de sesión. |
 | `api/auth/[...path].js` | Proxy de Neon Auth con rutas permitidas y comprobación de origen en solicitudes POST. |
 | `api/academy.js` | API de perfiles, usuarios, permisos, cursos, progreso y acceso a archivos. |
 | `api/upload.js` | Autorización de cargas directas a Blob para master y administrador. |
 | `lib/server.js` | Configuración, consulta de sesión, perfil, caducidad, roles y manejo de errores. |
 | `database/schema.sql` | Esquema de tablas de Academy. |
+| `database/exams-migration.sql` | Migración para agregar exámenes y resultados a una base de datos existente. |
 | `database/single-master.sql` | Índice parcial único para limitar a un master. |
 | `scripts/build-vercel.js` | Copia las páginas y los bundles a `public/` para el despliegue. |
 | `tests/` | Pruebas con el test runner integrado de Node.js. |
@@ -89,8 +96,12 @@ Neon Auth administra la identidad en `neon_auth."user"`. El esquema propio de Ac
 - `academy_courses`: título, descripción, creador y fecha de creación.
 - `academy_modules`: título, posición, tipo de contenido y texto o clave de almacenamiento.
 - `academy_progress`: avance por usuario y módulo; evita duplicar la misma combinación.
+- `academy_exams`: evaluaciones de módulos o final, nota mínima y preguntas con respuestas correctas. Las respuestas correctas no se entregan al navegador de los estudiantes.
+- `academy_exam_results`: intentos, mejor calificación y fecha de aprobación por usuario y examen. La actualización de intentos es atómica.
 
 `database/schema.sql` crea las tablas y no debe ejecutarse de nuevo sobre tablas ya existentes sin una migración apropiada. Según la conversación, el esquema se ejecutó y las cuatro tablas fueron observadas en Neon. No modificar directamente las tablas internas de Neon Auth para implementar operaciones que ofrece su API.
+
+**Actualización necesaria para una base existente:** antes de desplegar esta versión, ejecutar una vez el contenido de `database/exams-migration.sql` en el editor SQL de Neon de la base correspondiente. La migración agrega las tablas e índices sin borrar el progreso existente. No ejecutar el esquema completo de nuevo.
 
 ## 7. Configuración y despliegue
 
